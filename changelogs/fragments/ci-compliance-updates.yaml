@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - Raise the minimum supported ansible-core version from 2.15.0 to 2.16.0 in ``meta/runtime.yml``.
+  - Migrate CI to the eco-ansible-content shared workflows for the certification, changelog and docs lint checks.
+  - Add an integration test workflow that runs ``ansible-test integration`` against GCP.
+  - Add a Dependabot configuration that keeps the pinned GitHub Actions current.
