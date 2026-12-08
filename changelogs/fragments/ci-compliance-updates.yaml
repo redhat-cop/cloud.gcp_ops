@@ -4,3 +4,4 @@ minor_changes:
   - Migrate CI to the eco-ansible-content shared workflows for the certification, changelog and docs lint checks.
   - Add an integration test workflow that runs ``ansible-test integration`` against GCP.
   - Add a Dependabot configuration that keeps the pinned GitHub Actions current.
+  - Rename the ``package_facts`` register in the ``clone_on_prem_vm`` role to ``clone_on_prem_vm__package_facts`` to match the role's naming convention.
