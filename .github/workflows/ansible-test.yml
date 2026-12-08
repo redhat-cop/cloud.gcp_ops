@@ -1,0 +1,102 @@
+---
+# Integration tests for the collection targets under tests/integration/.
+#
+# The targets are aliased cloud/gcp and require real GCP credentials, which
+# ansible-test reads from tests/integration/cloud-config-gcp.ini (see the
+# "Integration Tests" section of README.md). In CI the config is generated
+# from two repository secrets:
+#
+#   GCP_PROJECT              - the GCP project ID used by the tests
+#   GCP_SERVICE_ACCOUNT_JSON - the JSON key of a service account with
+#                              permissions to manage the test resources
+#
+# The tests run with ansible-test against the minimum supported ansible-core
+# version declared in meta/runtime.yml, on the runner host itself (--local)
+# so that the generated credentials file is directly reachable, following the
+# approach used by the google.cloud collection CI.
+name: Integration tests
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches:
+      - main
+      - stable-*
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    # The GCP credentials are repository secrets, which GitHub does not expose
+    # to pull requests sent from forks; those runs are skipped.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    name: "integration / gcp (ansible-core ${{ matrix.ansible-core }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ansible-core:
+          - "2.16"
+    defaults:
+      run:
+        working-directory: ansible_collections/cloud/gcp_ops
+    steps:
+      - name: Check out collection
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+        with:
+          path: ansible_collections/cloud/gcp_ops
+
+      - name: Set up Python
+        id: python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
+        with:
+          python-version: "3.12"
+
+      - name: Install ansible-core and Python test requirements
+        run: |
+          set -ex
+          python -m pip install --upgrade pip
+          python -m pip install "ansible-core==${{ matrix.ansible-core }}.*" -r tests/integration/requirements.txt
+          ansible --version
+          ansible-test --version
+
+      - name: Write GCP integration configuration
+        env:
+          GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -ex
+          if [ -z "$GCP_PROJECT" ] || [ -z "$GCP_SERVICE_ACCOUNT_JSON" ]; then
+            echo "The GCP_PROJECT and GCP_SERVICE_ACCOUNT_JSON repository secrets" >&2
+            echo "must be configured for the GCP integration tests to run." >&2
+            exit 1
+          fi
+          cred_file="${RUNNER_TEMP}/gcp-service-account.json"
+          printf '%s' "$GCP_SERVICE_ACCOUNT_JSON" > "$cred_file"
+          cred_email="$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["client_email"])' "$cred_file")"
+          {
+            echo "[default]"
+            echo "gcp_project: ${GCP_PROJECT}"
+            echo "gcp_cred_file: ${cred_file}"
+            echo "gcp_cred_kind: serviceaccount"
+            echo "gcp_cred_email: ${cred_email}"
+          } > tests/integration/cloud-config-gcp.ini
+
+      - name: Install collection test dependencies
+        run: |
+          set -ex
+          ansible-galaxy collection install -r tests/integration/requirements.yml -p ../../
+
+      - name: Run integration tests
+        run: |
+          set -ex
+          ansible-test integration --local -v --color --python-interpreter ${{ steps.python.outputs.python-path }}

@@ -1,0 +1,22 @@
+---
+# Caller for the shared documentation lint check (antsibull-docs
+# lint-collection-docs with plugin docs and link checks). The reusable
+# workflow decides what runs; this caller decides when. Pin advances via
+# Dependabot pull requests.
+name: Docs lint
+
+on:
+  push:
+    branches:
+      - main
+      - stable-*
+  pull_request:
+  schedule:
+    - cron: "0 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  docs-lint:
+    uses: eco-ansible-content/collections-standards/.github/workflows/docs-lint.yml@2e0a0b6a1d31797c3acc1aa3f2306ffe802dbb4d
